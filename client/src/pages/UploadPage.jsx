@@ -129,7 +129,7 @@ export default function UploadPage() {
       return [...prev, {
         isUrl: true,
         sourceUrl,
-        host: !!host,
+        host: host !== false,
         size: Number(size) || 0,
         mimeType: mimeType || '',
         displayName: name,
@@ -226,7 +226,8 @@ export default function UploadPage() {
       size: f.isUrl ? (f.size || 0) : f.file.size,
       mimeType: f.isUrl ? (f.mimeType || '') : (f.file.type || ''),
       // 服务端据此区分「托管下载」与「只存链接、下载时 302」
-      ...(f.isUrl ? { sourceUrl: f.sourceUrl, host: !!f.host } : {}),
+      // 缺省即不托管（false）；只有显式为 true 才让服务器下载
+      ...(f.isUrl ? { sourceUrl: f.sourceUrl, host: f.host === true } : {}),
     }));
 
     // Initialize file progress tracking

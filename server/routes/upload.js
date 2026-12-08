@@ -173,8 +173,8 @@ router.post('/init', (req, res) => {
       };
       if (f.sourceUrl) {
         entry.sourceUrl = String(f.sourceUrl).trim();
-        // 只有显式传 false 才算「不托管」，缺省一律托管（有实体文件才好做归档/病毒检查）
-        entry.host = f.host !== false;
+        // 只有显式传 true 才托管（服务器下载，才好做归档/病毒检查）；缺省一律不托管，只存跳转记录
+        entry.host = f.host === true;
       }
       return entry;
     });

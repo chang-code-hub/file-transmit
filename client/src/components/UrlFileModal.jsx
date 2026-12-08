@@ -47,7 +47,7 @@ function formatSize(bytes) {
 export default function UrlFileModal({ onSave, onClose }) {
   const [url, setUrl] = useState('');
   const [fileName, setFileName] = useState('');
-  const [host, setHost] = useState(true);
+  const [host, setHost] = useState(false);
   const [size, setSize] = useState(0);
   const [mimeType, setMimeType] = useState('');
   const [extensionAllowed, setExtensionAllowed] = useState(true);
