@@ -219,8 +219,8 @@ export default function UrlFileModal({ onSave, onClose }) {
             </label>
             <div className="hint" style={{ marginLeft: 24 }}>
               {host
-                ? '勾选：上传时服务器从该链接下载并保存文件，之后可离线下载、打包，也会经过归档与病毒检查。'
-                : '不勾选：本服务只记录这个链接、不占存储；点下载时返回 302 跳转到原始地址，由源站直接提供文件。'}
+                ? '勾选：上传时服务器从该链接下载并保存文件。'
+                : '不勾选：点下载时跳转到原始地址，由源站直接提供文件。'}
             </div>
           </div>
 
