@@ -3,7 +3,7 @@ const router = express.Router();
 const adminAuth = require('../middleware/auth');
 const logger = require('../utils/logger');
 const { runCleanup } = require('../services/cleanup');
-const { getConfig, updateConfig, normalizeProxyBaseUrl, isIpFilterActive, validateWebhook } = require('../config');
+const { getConfig, updateConfig, normalizeProxyBaseUrl, isIpFilterActive, validateWebhook, normalizeAllowedFileTypes } = require('../config');
 const { checkToolStatus } = require('../services/archiveCheck');
 const { getStats } = require('../db');
 
@@ -69,6 +69,16 @@ router.put('/settings', adminAuth, (req, res) => {
     if (req.body[key] !== undefined) {
       updates[key] = req.body[key];
     }
+  }
+
+  // 允许的文件类型：必须是对象；每类支持一次输入多个（逗号/空格/分号分隔），
+  // 落盘时统一成「小写 + 前导点」的数组
+  if (req.body.allowedFileTypes !== undefined) {
+    const raw = req.body.allowedFileTypes;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return res.status(400).json({ error: '允许的文件类型格式不正确' });
+    }
+    updates.allowedFileTypes = normalizeAllowedFileTypes(raw);
   }
 
   // webhook 列表：可配多个，逐个校验；启用的那条地址必须是合法 http(s) URL

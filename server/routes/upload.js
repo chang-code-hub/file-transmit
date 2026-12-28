@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
-const { getConfig } = require('../config');
+const { getConfig, normalizeExtensionList } = require('../config');
 const { createFile, addFileRecord, getFileById, getFilesByUserId, validateFileIds } = require('../db');
 const ipFilter = require('../middleware/ipFilter');
 const logger = require('../utils/logger');
@@ -74,7 +74,7 @@ function isExtensionAllowed(filename) {
     ...(types.audio || []),
     ...(types.code || []),
     ...(types.custom || []),
-  ];
+  ].flatMap(normalizeExtensionList);
   if (allAllowed.length === 0) return true;
   return allAllowed.some(allowed => allowed.toLowerCase() === ext);
 }
@@ -101,7 +101,9 @@ const chunkUpload = multer({
 /**
  * POST /api/upload/url/resolve
  * 探测一个互联网链接，把文件名 / 大小 / MIME 解析出来给前端回填。
- * Body: { url }
+ * Body: { url, host? } —— host=true 表示用户打算托管到服务器；
+ * 只有这种情况才按扩展名白名单给出 extensionAllowed=false 的告警，
+ * 不托管的外链只存一条跳转记录，不受白名单限制。
  *
  * 只读响应头、不下载正文，所以失败也很快；前端拿不到时仍可用 URL 自己猜个名字。
  */
@@ -117,10 +119,11 @@ router.post('/url/resolve', async (req, res) => {
       return res.status(400).json({ error: err.message });
     }
 
-    const allowed = isExtensionAllowed(info.fileName);
+    const hosted = !!(req.body && req.body.host === true);
+    const allowed = hosted ? isExtensionAllowed(info.fileName) : true;
     logger.log(
       `[链接导入] 解析成功: 文件名="${info.fileName}", 大小=${info.size || '未知'}, ` +
-      `类型=${allowed ? '允许' : '不在白名单'}, IP=${clientIp}`
+      `托管=${hosted ? '是' : '否'}, 类型=${hosted ? (allowed ? '允许' : '不在白名单') : '不校验'}, IP=${clientIp}`
     );
     res.json({ ...info, extensionAllowed: allowed });
   } catch (err) {
@@ -150,7 +153,10 @@ router.post('/init', (req, res) => {
         logger.log('[上传] 初始化被拒绝: 存在没有文件名的条目');
         return res.status(400).json({ error: '存在没有文件名的条目' });
       }
-      if (!isExtensionAllowed(f.name)) {
+      // 不托管的外链只在库里存一条跳转记录，本机既不下盘也不分发字节，
+      // 所以不套扩展名白名单；托管条目（服务器要下载落地）仍照常校验。
+      const isRedirectOnly = !!f.sourceUrl && f.host !== true;
+      if (!isRedirectOnly && !isExtensionAllowed(f.name)) {
         logger.log(`[上传] 初始化被拒绝: 不允许的文件类型 "${f.name}", IP=${clientIp}`);
         return res.status(400).json({ error: `不允许的文件类型: ${path.extname(f.name)}` });
       }

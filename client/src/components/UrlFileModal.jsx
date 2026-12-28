@@ -80,9 +80,11 @@ export default function UrlFileModal({ onSave, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
 
-  async function doResolve(rawUrl) {
+  async function doResolve(rawUrl, hostOverride) {
     const target = String(rawUrl || url).trim();
     if (!isProbeableUrl(target)) return;
+    // 扩展名白名单只对「托管」的链接条目生效，所以把托管状态一并带给服务端
+    const willHost = hostOverride === undefined ? host : !!hostOverride;
 
     const seq = ++seqRef.current;
     setResolving(true);
@@ -91,7 +93,7 @@ export default function UrlFileModal({ onSave, onClose }) {
       const res = await fetch('/api/upload/url/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({ url: target }),
+        body: JSON.stringify({ url: target, host: willHost }),
       });
       const data = await res.json().catch(() => ({}));
       if (seq !== seqRef.current) return; // 已经有更新的请求了
@@ -170,7 +172,7 @@ export default function UrlFileModal({ onSave, onClose }) {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => doResolve(url)}
+                onClick={() => doResolve(url, host)}
                 disabled={resolving || !isProbeableUrl(url.trim())}
               >
                 {resolving ? '解析中…' : '重新解析'}
@@ -201,8 +203,11 @@ export default function UrlFileModal({ onSave, onClose }) {
             <div className="hint">
               {size > 0 ? `远端大小：${formatSize(size)}` : '远端未提供大小信息'}
               {mimeType ? ` · 类型：${mimeType}` : ''}
-              {!extensionAllowed && (
-                <span style={{ color: '#c53030' }}> · 该扩展名不在管理员允许列表中，上传时可能被拒绝</span>
+              {host && !extensionAllowed && (
+                <span style={{ color: '#c53030' }}> · 该扩展名不在管理员允许列表中，勾选托管时上传会被拒绝</span>
+              )}
+              {!host && (
+                <span style={{ color: '#718096' }}> · 不托管时不校验扩展名</span>
               )}
             </div>
           </div>
@@ -212,15 +217,21 @@ export default function UrlFileModal({ onSave, onClose }) {
               <input
                 type="checkbox"
                 checked={host}
-                onChange={e => setHost(e.target.checked)}
+                onChange={e => {
+                  const next = e.target.checked;
+                  setHost(next);
+                  // 勾上/取消托管会改变扩展名是否需要校验，重解析一次刷新提示
+                  setExtensionAllowed(true);
+                  if (isProbeableUrl(url.trim())) doResolve(url, next);
+                }}
                 style={{ marginTop: 3, width: 16, height: 16, accentColor: '#1a73e8' }}
               />
               <span>托管到服务器（由服务器下载这个文件）</span>
             </label>
             <div className="hint" style={{ marginLeft: 24 }}>
               {host
-                ? '勾选：上传时服务器从该链接下载并保存文件。'
-                : '不勾选：点下载时跳转到原始地址，由源站直接提供文件。'}
+                ? '勾选：上传时服务器从该链接下载并保存文件，扩展名需在管理员允许列表中。'
+                : '不勾选：点下载时跳转到原始地址，由源站直接提供文件；不校验扩展名。'}
             </div>
           </div>
 

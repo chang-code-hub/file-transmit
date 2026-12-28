@@ -11,6 +11,50 @@ function getDefaultStoragePath() {
   return 'files';
 }
 
+/**
+ * 归一化扩展名列表。
+ * 支持一次输入多个：数组，或用逗号 / 顿号 / 分号 / 空白分隔的字符串。
+ * 每一项统一成「小写 + 前导点」的形式（`pdf` / `.PDF` / `pdf;` → `.pdf`），去重后返回。
+ * 这样管理页里随手写的 `xyz, .dat bin` 也能和 path.extname() 的结果对得上。
+ * @param {string|string[]} input
+ * @returns {string[]}
+ */
+function normalizeExtensionList(input) {
+  const raw = Array.isArray(input) ? input : String(input == null ? '' : input).split(/[,，;；、\s]+/);
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    let ext = String(item == null ? '' : item).trim().toLowerCase();
+    if (!ext) continue;
+    if (!ext.startsWith('.')) ext = '.' + ext;
+    if (ext === '.' || seen.has(ext)) continue;
+    seen.add(ext);
+    out.push(ext);
+  }
+  return out;
+}
+
+const FILE_TYPE_CATEGORIES = ['documents', 'images', 'archives', 'videos', 'audio', 'code', 'custom'];
+
+/**
+ * 把 allowedFileTypes 的每个分类都过一遍 normalizeExtensionList。
+ * 老的 config.json 里可能存着没有点号的自定义扩展名（`xyz`），加载时一并修正。
+ * @param {object} types
+ * @returns {object}
+ */
+function normalizeAllowedFileTypes(types) {
+  const src = (types && typeof types === 'object') ? types : {};
+  const out = {};
+  for (const cat of FILE_TYPE_CATEGORIES) {
+    out[cat] = normalizeExtensionList(src[cat]);
+  }
+  // 保留未知分类，免得误删用户手工加进 config.json 的键
+  for (const key of Object.keys(src)) {
+    if (!out[key] && Array.isArray(src[key])) out[key] = normalizeExtensionList(src[key]);
+  }
+  return out;
+}
+
 function loadConfig() {
   if (fs.existsSync(CONFIG_PATH)) {
     config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
@@ -36,6 +80,8 @@ function loadConfig() {
       custom: [],
     };
   }
+  // 各类扩展名统一归一化：补前导点、转小写、去重。自定义扩展名支持一次输入多个。
+  config.allowedFileTypes = normalizeAllowedFileTypes(config.allowedFileTypes);
   if (config.blockEncryptedArchives === undefined) config.blockEncryptedArchives = true;
   if (config.detectArchiveByContent === undefined) config.detectArchiveByContent = false;
   if (config.recursiveArchiveCheck === undefined) config.recursiveArchiveCheck = false;
@@ -304,6 +350,10 @@ function updateConfig(updates) {
   if (updates.adminPassword === '' || updates.adminPassword === undefined) {
     delete updates.adminPassword;
   }
+  // 扩展名白名单：无论前端传字符串还是数组，落盘前都归一化
+  if (updates.allowedFileTypes !== undefined) {
+    updates = { ...updates, allowedFileTypes: normalizeAllowedFileTypes(updates.allowedFileTypes) };
+  }
   Object.assign(config, updates);
   saveConfig();
   return config;
@@ -324,4 +374,7 @@ module.exports = {
   validateWebhook,
   isPreferLocalDownload,
   hasLocalFile,
+  normalizeExtensionList,
+  normalizeAllowedFileTypes,
+  FILE_TYPE_CATEGORIES,
 };

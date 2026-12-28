@@ -10,6 +10,24 @@ const DEFAULT_FILE_TYPES = {
   custom: [],
 };
 
+/**
+ * 解析扩展名输入：一次可以写多个，用逗号 / 中文逗号 / 顿号 / 分号 / 空格分隔。
+ * 每项统一成「小写 + 前导点」，去重。与服务端 normalizeExtensionList 保持一致。
+ * @param {string|string[]} value
+ * @returns {string[]}
+ */
+function parseExtensionList(value) {
+  const raw = Array.isArray(value) ? value : String(value == null ? '' : value).split(/[,，;；、\s]+/);
+  const out = [];
+  for (const item of raw) {
+    let ext = String(item == null ? '' : item).trim().toLowerCase();
+    if (!ext) continue;
+    if (!ext.startsWith('.')) ext = '.' + ext;
+    if (ext !== '.' && !out.includes(ext)) out.push(ext);
+  }
+  return out;
+}
+
 export default function AdminPage() {
   const [password, setPassword] = useState(null);
   // IP 过滤是否生效：管理页可用但尚未登录时，也需要知道该不该显示这个标签
@@ -26,6 +44,10 @@ export default function AdminPage() {
   const [message, setMessage] = useState('');
   const [tab, setTab] = useState('general');
   const [cleaning, setCleaning] = useState(false);
+  // 自定义扩展名输入框的原文。不能每次按键就按分隔符解析回填，
+  // 否则刚打出一个逗号就被吞掉，永远输不进第二个扩展名。
+  const [customExtText, setCustomExtText] = useState('');
+  const [customExtDirty, setCustomExtDirty] = useState(false);
 
   // Login form state
   const [loginPassword, setLoginPassword] = useState('');
@@ -162,12 +184,16 @@ export default function AdminPage() {
       ...prev,
       allowedFileTypes: {
         ...prev.allowedFileTypes,
-        [category]: typeof value === 'string'
-          ? value.split(',').map(s => s.trim()).filter(Boolean)
-          : value,
+        [category]: typeof value === 'string' ? parseExtensionList(value) : value,
       },
     }));
   };
+
+  // 设置加载/保存成功后，把服务端的归一化结果同步回输入框（正在编辑时不打断）
+  useEffect(() => {
+    if (!settings || customExtDirty) return;
+    setCustomExtText((settings.allowedFileTypes?.custom || []).join(', '));
+  }, [settings, customExtDirty]);
 
   const toggleFileExtension = (category, ext) => {
     setSettings(prev => {
@@ -398,11 +424,43 @@ export default function AdminPage() {
                     <label>🔧 自定义扩展名</label>
                     <input
                       type="text"
-                      value={(settings.allowedFileTypes.custom || []).join(', ')}
-                      onChange={e => updateFileTypes('custom', e.target.value)}
+                      value={customExtText}
+                      onChange={e => {
+                        setCustomExtText(e.target.value);
+                        setCustomExtDirty(true);
+                        updateFileTypes('custom', e.target.value);
+                      }}
+                      onBlur={() => {
+                        const list = parseExtensionList(customExtText);
+                        setCustomExtText(list.join(', '));
+                        setCustomExtDirty(false);
+                      }}
                       placeholder=".xyz, .dat, .bin"
                     />
-                    <div className="hint">逗号分隔，例如: .xyz, .dat, .bin</div>
+                    <div className="hint">
+                      可以一次输入多个，用逗号、空格或分号分隔，例如: .xyz, .dat, .bin
+                      {' '}（没写前导点的会自动补上，如写 <code>dat</code> 即 <code>.dat</code>）
+                    </div>
+                    {parseExtensionList(customExtText).length > 0 && (
+                      <div className="hint" style={{ marginTop: 4 }}>
+                        当前生效：
+                        {parseExtensionList(customExtText).map(ext => (
+                          <span
+                            key={ext}
+                            style={{
+                              display: 'inline-block',
+                              marginRight: 6,
+                              padding: '1px 8px',
+                              borderRadius: 10,
+                              background: '#e8f0fe',
+                              fontSize: 12,
+                            }}
+                          >
+                            {ext}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               }
